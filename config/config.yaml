@@ -46,6 +46,10 @@ collectors:
     access_metrics: 15
   xray:
     enabled: true
+    # 定时采集二选一：interval（用上方 api_intervals.xray）| daily_at（每天 HH:MM）
+    schedule_mode: interval
+    schedule_time: "02:00"
+    schedule_timezone: ""
     # Debug：采集时把 Violations 采样写入 data/xray_debug/（分析完请关闭）
     debug: false
     # 项目报告中每个仓库保留的漏洞明细条数上限（按严重级别排序；10–2000）
@@ -59,8 +63,9 @@ collectors:
     violations_page_delay_ms: 100
     violations_retry_max: 3
     violations_retry_backoff_ms: 1000
-    watch_incremental_enabled: true
-    global_incremental_enabled: true
+    watch_incremental_enabled: false
+    global_incremental_enabled: false
+    incremental_full_refresh_days: 7
     event_fetch_cap: 400
     event_concurrency: 8
     timeout_seconds: 120
@@ -80,6 +85,13 @@ features:
   xray: true
   # Support Bundle 离线分析（侧栏入口 + API）。默认 false
   support_bundle: false
+
+# 在线更新通道（可选）。默认内置只读账号拉取更新通道。
+# 构建上传使用写账号（private_guoyz/token.txt / scripts/upload-release.sh）。
+# update:
+#   enabled: true
+#   base_url: https://demo.jfrogchina.com/artifactory/guoyz-jf-monitor-local
+#   token: "<只读 token，可覆盖默认>"
 
 ui:
   theme: light

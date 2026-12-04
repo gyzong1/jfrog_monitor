@@ -1,6 +1,6 @@
 services:
   jf-monitor:
-    image: ${JF_MONITOR_IMAGE:-jf-monitor:2.2.12}
+    image: ${JF_MONITOR_IMAGE:-jf-monitor:2.2.19}
     container_name: jf-monitor
     ports:
       - "${JF_MONITOR_PORT:-18080}:18080"

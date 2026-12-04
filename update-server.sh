@@ -91,23 +91,52 @@ config/ 与 data/ 会保留，节点配置、Dashboard、历史指标不受影�
 统一安装包可从旧档（artifactory / internal / xray）升级；Support Bundle 由配置开关控制。
 
 选项:
-  --from PATH    从新版本目录导入（自动按本机架构 load 镜像并同步默认 Dashboard）
-  -h, --help     显示帮助
+  --from PATH      从新版本目录导入（自动按本机架构 load 镜像并同步默认 Dashboard）
+  --from-online    使用 UI「在线更新」已下载的包（读 data/updates/pending.json）
+  -h, --help       显示帮助
 
 示例:
   ./update-server.sh
   ./update-server.sh --from ../jf-monitor-1.2.0-release
+  ./update-server.sh --from-online
 EOF
 }
 
+resolve_online_from() {
+  local pending="$ROOT/data/updates/pending.json"
+  if [[ ! -f "$pending" ]]; then
+    echo "未找到 $pending。请先在 Web UI「在线更新」下载更新包。" >&2
+    return 1
+  fi
+  local rel extract
+  rel="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("relative_dir") or "")' "$pending" 2>/dev/null || true)"
+  extract="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("extract_dir") or "")' "$pending" 2>/dev/null || true)"
+  if [[ -n "$rel" && -d "$ROOT/data/updates/$rel" ]]; then
+    echo "$ROOT/data/updates/$rel"
+    return 0
+  fi
+  if [[ -n "$extract" && -d "$extract" ]]; then
+    echo "$extract"
+    return 0
+  fi
+  echo "pending.json 无效或目录不存在。" >&2
+  return 1
+}
+
 FROM_DIR=""
+FROM_ONLINE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --from) FROM_DIR="$2"; shift 2 ;;
+    --from-online) FROM_ONLINE=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "未知参数: $1" >&2; usage; exit 1 ;;
   esac
 done
+
+if [[ "$FROM_ONLINE" -eq 1 ]]; then
+  FROM_DIR="$(resolve_online_from)"
+fi
 
 if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
   echo "请先安装并启动 Docker" >&2
@@ -153,7 +182,7 @@ if [[ -n "$FROM_DIR" ]]; then
   shopt -u nullglob
   # 同步启停/升级脚本、compose、EDITION
   # 注意：不要在运行中覆盖本脚本自身，否则 bash 继续读文件会错位报 syntax error
-  for s in start.sh stop.sh version.sh docker-compose.yml EDITION; do
+  for s in start.sh stop.sh version.sh docker-compose.yml EDITION UPDATE_META.json; do
     if [[ -f "$FROM_DIR/$s" ]]; then
       cp -f "$FROM_DIR/$s" "$ROOT/$s"
       [[ "$s" == *.sh ]] && chmod +x "$ROOT/$s"
@@ -233,6 +262,55 @@ echo "升级完成 → http://localhost:${UI_PORT}"
 echo "当前版本: $(tr -d '[:space:]' < VERSION 2>/dev/null || echo unknown)"
 echo "使用镜像: $JF_MONITOR_IMAGE"
 docker compose ps
+
+# 写入安装基线，供 UI 同版本重发检测（published_at / sha256）
+stamp_installed_meta() {
+  local pending="$ROOT/data/updates/pending.json"
+  local pkg_meta=""
+  local ver sha pub
+  ver="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo "")"
+  sha=""
+  pub=""
+  if [[ -n "${FROM_DIR:-}" && -f "$FROM_DIR/UPDATE_META.json" ]]; then
+    pkg_meta="$FROM_DIR/UPDATE_META.json"
+  elif [[ -f "$ROOT/UPDATE_META.json" ]]; then
+    pkg_meta="$ROOT/UPDATE_META.json"
+  fi
+  if [[ -f "$pending" ]]; then
+    sha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha256") or "")' "$pending" 2>/dev/null || true)"
+    pub="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("published_at") or "")' "$pending" 2>/dev/null || true)"
+    local pver
+    pver="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version") or "")' "$pending" 2>/dev/null || true)"
+    [[ -n "$pver" ]] && ver="$pver"
+  fi
+  if [[ -n "$pkg_meta" ]]; then
+    [[ -z "$pub" ]] && pub="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("published_at") or "")' "$pkg_meta" 2>/dev/null || true)"
+    [[ -z "$sha" ]] && sha="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sha256") or "")' "$pkg_meta" 2>/dev/null || true)"
+    local mver
+    mver="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version") or "")' "$pkg_meta" 2>/dev/null || true)"
+    [[ -n "$mver" ]] && ver="$mver"
+  fi
+  [[ -z "$ver" ]] && return 0
+  mkdir -p "$ROOT/data/updates"
+  if [[ -n "$pkg_meta" ]]; then
+    cp -f "$pkg_meta" "$ROOT/UPDATE_META.json" 2>/dev/null || true
+  fi
+  python3 - "$ROOT/data/updates/installed.json" "$ver" "$sha" "$pub" <<'PY'
+import json, sys, time
+path, ver, sha, pub = sys.argv[1], sys.argv[2], sys.argv[3] or None, sys.argv[4] or None
+payload = {
+    "version": ver.lstrip("v"),
+    "sha256": sha or None,
+    "published_at": pub or None,
+    "installed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+}
+with open(path, "w", encoding="utf-8") as fh:
+    json.dump(payload, fh, ensure_ascii=False, indent=2)
+    fh.write("\n")
+print(f"==> 已写入安装基线 {path} (version={payload['version']}, published_at={payload['published_at']})")
+PY
+}
+stamp_installed_meta || true
 
 # 最后再替换自身，供下次升级使用
 if [[ -f "$ROOT/update-server.sh.new" ]]; then

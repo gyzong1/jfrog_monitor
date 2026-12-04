@@ -10,7 +10,7 @@ JFrog Artifactory 性能与安全监控。支持 Docker Compose 与 Kubernetes�
 jf-monitor-<VERSION>-release.tar.gz
 ```
 
-包内含 Server 镜像、Agent 二进制、Helm Chart、脚本与默认配置。Kubernetes 详细参数见 `helm/jf-monitor/README.md`。
+包内含 Server 镜像、Agent 二进制、Helm Chart、脚本与默认配置。Kubernetes 部署见下文第 2 节；完整 Chart 参数在安装包内 `helm/jf-monitor/`。
 
 ---
 
@@ -94,7 +94,7 @@ docker compose pull
 
 解压安装包后使用包内 `helm/jf-monitor/` 与 `images/`。Chart **不含** Agent（Agent 仍装在 Artifactory 主机）。单副本（SQLite）；默认 Service 为 **ClusterIP**，不自带 Ingress。容器以 **UID/GID `10001`** 运行。
 
-参数全集见 [`helm/jf-monitor/values.yaml`](helm/jf-monitor/values.yaml) 与 [`helm/jf-monitor/README.md`](helm/jf-monitor/README.md)。
+参数全集见安装包内 `helm/jf-monitor/values.yaml`（本节下列出常用项即可完成部署）。
 
 ### 2.1 从私有 Registry 安装
 

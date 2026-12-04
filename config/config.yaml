@@ -86,12 +86,11 @@ features:
   # Support Bundle 离线分析（侧栏入口 + API）。默认 false
   support_bundle: false
 
-# 在线更新通道（可选）。默认内置只读账号拉取更新通道。
-# 构建上传使用写账号（private_guoyz/token.txt / scripts/upload-release.sh）。
+# 在线更新通道：Token 请在 Web「在线更新」页填写（或环境变量 JF_MONITOR_UPDATE_TOKEN）。
 # update:
 #   enabled: true
-#   base_url: https://demo.jfrogchina.com/artifactory/guoyz-jf-monitor-local
-#   token: "<只读 token，可覆盖默认>"
+#   # base_url: 可选，覆盖默认通道地址
+#   token: "<厂商提供的只读 Token>"
 
 ui:
   theme: light

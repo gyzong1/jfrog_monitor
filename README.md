@@ -92,23 +92,124 @@ docker compose pull
 
 ## 2. 部署 Server（Kubernetes / Helm）
 
-解压安装包后，使用包内 `helm/jf-monitor/` 与 `images/`。Agent 仍安装在 Artifactory 主机。完整说明见 [`helm/jf-monitor/README.md`](helm/jf-monitor/README.md)。
+解压安装包后使用包内 `helm/jf-monitor/` 与 `images/`。Chart **不含** Agent（Agent 仍装在 Artifactory 主机）。单副本（SQLite）；默认 Service 为 **ClusterIP**，不自带 Ingress。容器以 **UID/GID `10001`** 运行。
+
+参数全集见 [`helm/jf-monitor/values.yaml`](helm/jf-monitor/values.yaml) 与 [`helm/jf-monitor/README.md`](helm/jf-monitor/README.md)。
+
+### 2.1 从私有 Registry 安装
 
 ```bash
-# 离线导入镜像（按实际架构选择）
-gunzip -c images/jf-monitor-<VERSION>-linux-amd64.tar.gz | docker load
+kubectl create namespace jf-monitor
+
+# 按实际 Registry 创建拉取密钥（示例）
+kubectl -n jf-monitor create secret docker-registry jf-monitor-regcred \
+  --docker-server=<registry-host> \
+  --docker-username='<user>' \
+  --docker-password='<token>' \
+  --docker-email='unused@example.com'
 
 helm upgrade --install jf-monitor ./helm/jf-monitor \
   --namespace jf-monitor --create-namespace \
-  --set image.tag=<VERSION>
-
-# 离线且仅本机已 load 镜像时：
-#   --set image.repository=jf-monitor --set image.pullPolicy=Never
-
-kubectl -n jf-monitor port-forward svc/jf-monitor 18080:18080
+  --set image.repository=<registry>/jf-monitor \
+  --set image.tag=<VERSION> \
+  --set imagePullSecrets[0].name=jf-monitor-regcred
 ```
 
-升级使用 `helm upgrade`。数据 PVC 默认 50Gi；无动态 StorageClass 时参见 Chart 文档（`storageClass="-"` 或 `existingClaim`）。Pod 以 UID/GID `10001` 运行，PVC 需对该用户可写。
+`--docker-server` 只填主机名，不要带仓库路径；Secret 与 Release 须在同一命名空间。
+
+### 2.2 离线安装
+
+须将镜像导入 **Kubernetes 节点**（本机 `docker load` 不等于节点已有镜像）：
+
+```bash
+gunzip -c images/jf-monitor-<VERSION>-linux-amd64.tar.gz | docker load   # 或 arm64
+
+# 按环境导入节点，例如：
+# kind load docker-image jf-monitor:<VERSION>
+# k3d image import jf-monitor:<VERSION>
+
+helm upgrade --install jf-monitor ./helm/jf-monitor \
+  --namespace jf-monitor --create-namespace \
+  --set image.repository=jf-monitor \
+  --set image.tag=<VERSION> \
+  --set image.pullPolicy=Never
+```
+
+| `pullPolicy` | 说明 |
+| --- | --- |
+| `Never` | 仅用节点本地镜像 |
+| `IfNotPresent` | 节点没有时才拉取 |
+| `Always` | 每次拉取 |
+
+### 2.3 访问 UI
+
+| 方式 | 用法 |
+| --- | --- |
+| ClusterIP（默认） | `kubectl -n jf-monitor port-forward svc/jf-monitor 18080:18080` → `http://127.0.0.1:18080` |
+| NodePort | `--set service.type=NodePort --set service.nodePort=31808` → `http://<节点IP>:31808` |
+| LoadBalancer | `--set service.type=LoadBalancer` |
+| Ingress | 集群已有 Ingress Controller 时 `--set ingress.enabled=true` |
+
+### 2.4 持久化
+
+| PVC | 容器路径 | 默认容量 |
+| --- | --- | --- |
+| config | `/app/config` | `1Gi` |
+| data | `/app/data` | `50Gi` |
+
+| `persistence.*.storageClass` | 含义 |
+| --- | --- |
+| `""`（默认） | 使用集群默认 StorageClass |
+| 具体名称 | 指定 SC |
+| `"-"` | 关闭动态供给，配合静态 PV |
+| 配合 `existingClaim` | 使用已有 PVC |
+
+演示可 `--set persistence.config.enabled=false --set persistence.data.enabled=false`（`emptyDir`，重启丢数据）。首次启动会向空 PVC 写入默认配置；之后 upgrade **不覆盖** PVC 内容。PVC 需对 UID `10001` 可写。
+
+### 2.5 常用参数与 values 示例
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `image.repository` / `tag` | Chart 内默认 / `appVersion` | 镜像 |
+| `image.pullPolicy` | `IfNotPresent` | 离线常用 `Never` |
+| `imagePullSecrets` | `[]` | 私有仓库拉取 |
+| `service.type` / `nodePort` | `ClusterIP` / `31808` | 暴露方式 |
+| `ingress.enabled` | `false` | 需已有 Ingress Controller |
+| `persistence.data.size` | `50Gi` | 数据盘 |
+| `podSecurityContext` | UID/GID/`fsGroup` `10001` | 非 root |
+| `demoMode` | `false` | 演示数据 |
+
+```yaml
+# my-values.yaml 示例
+image:
+  repository: <registry>/jf-monitor
+  tag: "<VERSION>"
+imagePullSecrets:
+  - name: jf-monitor-regcred
+persistence:
+  data:
+    size: 50Gi
+```
+
+```bash
+helm upgrade --install jf-monitor ./helm/jf-monitor \
+  -n jf-monitor --create-namespace -f my-values.yaml
+```
+
+### 2.6 升级与卸载
+
+K8s 环境用 `helm upgrade` 换镜像，**不要**使用宿主机 `update-server.sh`。
+
+```bash
+helm upgrade --install jf-monitor ./helm/jf-monitor -n jf-monitor \
+  --set image.repository=<registry>/jf-monitor \
+  --set image.tag=<VERSION> \
+  --set imagePullSecrets[0].name=jf-monitor-regcred
+
+helm uninstall jf-monitor -n jf-monitor
+# PVC 默认保留；确认无用后再删：
+kubectl -n jf-monitor delete pvc -l app.kubernetes.io/instance=jf-monitor
+```
 
 ---
 
@@ -207,13 +308,16 @@ curl -s http://127.0.0.1:9105/health
 
 适用于宿主机安装包（Kubernetes 请用 `helm upgrade`）。
 
-1. Web UI 侧栏 **在线更新** → 检查并下载更新包  
-2. 在宿主机安装目录执行：
+1. 打开 Web UI 侧栏 **在线更新**，填写厂商提供的 **更新通道 Token** 并保存  
+2. **检查更新** → **下载更新包**  
+3. 在宿主机安装目录执行：
 
 ```bash
 cd /opt/jf-monitor
 ./update-server.sh --from-online
 ```
+
+也可通过环境变量注入 Token（优先于页面配置）：`JF_MONITOR_UPDATE_TOKEN`。
 
 ### 5.2 Docker Compose — 离线包升级
 

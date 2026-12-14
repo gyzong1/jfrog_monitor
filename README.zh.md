@@ -108,7 +108,7 @@ flowchart TB
 ## 能力概览
 
 - **性能**：QPS、流量、线程 / DB / 连接池、磁盘与 Filestore、存储总览与增长报告等
-- **健康**：节点 Ping、版本、可用性时间线；按集群 / 节点筛选
+- **健康**：节点 Ping、版本、可用性时间线；按集群 / 节点筛选；Artifactory 健康与调优报告（HTML / PDF / JSON + AI 简报）
 - **安全（Xray，可关）**：违规总览、Watch / 项目分布、漏洞级别与类型、EOL / 恶意包、Issue 查询、周期报告导出
 - **平台面**：Access / Projects / Federation（RTFS）专用页；指标查询
 - **可扩展**：YAML Dashboard；可额外配置任意 Prometheus `/metrics` 目标

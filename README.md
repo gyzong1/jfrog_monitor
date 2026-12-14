@@ -108,7 +108,7 @@ Containers run as non-root **UID/GID `10001`**. The Server must reach Artifactor
 ## Capabilities
 
 - **Performance**: QPS, traffic, thread / DB / connection pools, disk and Filestore, storage overview and growth reports
-- **Health**: Node ping, version, availability timeline; filter by cluster / node
+- **Health**: Node ping, version, availability timeline; filter by cluster / node; Artifactory health & tuning report (HTML / PDF / JSON + AI brief)
 - **Security (Xray, optional)**: Violation overview, Watch / project distribution, severity and type, EOL / malware, Issue lookup, scheduled report export
 - **Platform**: Dedicated pages for Access / Projects / Federation (RTFS); metric query
 - **Extensible**: YAML dashboards; extra Prometheus `/metrics` targets

@@ -100,11 +100,26 @@ thresholds:
   heap_usage_pct:
     warning: 75
     critical: 90
+  db_connections_pct:
+    warning: 60
+    critical: 85
+  tomcat_threads_pct:
+    warning: 60
+    critical: 85
+  s3_connections_pct:
+    warning: 60
+    critical: 85
   disk_usage_pct:
     warning: 80
     critical: 90
   cpu_usage_pct:
     warning: 80
+    critical: 95
+  cpu_iowait_pct:
+    warning: 20
+    critical: 40
+  memory_usage_pct:
+    warning: 85
     critical: 95
   license_days_left:
     warning: 30

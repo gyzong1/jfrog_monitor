@@ -1,0 +1,50 @@
+id: xray
+title: Xray
+icon: shield
+order: 10
+description: Xray security overview — vulnerabilities, violations, malicious packages, and EOL, with weekly, monthly, and yearly report export
+
+panels:
+  - id: xray_vulns_trend
+    title: Vulnerability Count Trend (Unique Issues)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: xray_vulns_total
+        label: Vulns
+    unit: count
+    span: 6
+    help: Unique Security Issues (CVE / XRAY ID) by severity. High and Critical are separate series. Node filters do not apply to this cluster metric.
+
+  - id: xray_violations_trend
+    title: Violation Count Trend (by Type)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: xray_violations_total
+        label: Violations
+    unit: count
+    span: 6
+    help: Violations raised by Watch policies, broken out by Security, License, Operational Risk, Malicious, and similar types.
+
+  - id: xray_malicious_trend
+    title: Malicious Package Count Trend
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: xray_malicious_total
+        label: Malicious
+    unit: count
+    span: 6
+    help: Count of unique components or issues identified as Malicious Packages.
+
+  - id: xray_eol_trend
+    title: EOL Artifact Count Trend
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: xray_eol_artifacts_total
+        label: EOL Artifacts
+    unit: count
+    span: 6
+    help: Count of unique artifacts classified as End-of-Life under operational risk.

@@ -50,7 +50,7 @@ collectors:
     schedule_mode: interval
     schedule_time: "02:00"
     schedule_timezone: ""
-    # Debug：采集时把 Violations 采样写入 data/xray_debug/（分析完请关闭）
+    # Debug：采集时将 Violations 采样写入 data/xray_debug/（JSON/NDJSON）
     debug: false
     # 项目报告中每个仓库保留的漏洞明细条数上限（按严重级别排序；10–2000）
     repo_issue_detail_limit: 100
@@ -79,21 +79,22 @@ collectors:
     force: true
     include_xray: false
 
-# 产品功能开关（仅配置文件；改后重启生效）
+# 产品功能开关（也可在设置页编辑 config.yaml；保存后热加载，刷新页面即可）
 features:
   # Xray 安全总览（导航 + API + 采集）。默认 true
   xray: true
   # Support Bundle 离线分析（侧栏入口 + API）。默认 false
   support_bundle: false
 
-# 在线更新通道：Token 请在 Web「在线更新」页填写（或环境变量 JF_MONITOR_UPDATE_TOKEN）。
+# 在线更新通道：在 Web「在线更新」页填写（或环境变量 JF_MONITOR_UPDATE_URL / JF_MONITOR_UPDATE_TOKEN）。
 # update:
 #   enabled: true
-#   # base_url: 可选，覆盖默认通道地址
+#   base_url: "https://<registry>/artifactory/<repo>"
 #   token: "<厂商提供的只读 Token>"
 
 ui:
   theme: light
+  language: zh
 
 thresholds:
   heap_usage_pct:

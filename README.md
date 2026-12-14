@@ -1,107 +1,172 @@
 # JF Monitor
 
-JFrog Artifactory 性能与安全监控。支持 Docker Compose 与 Kubernetes（Helm）部署 Server，可选在各 Artifactory 节点安装 Node Agent。
+> Language: **English** | [中文（简体）](README.zh.md)
 
-本文档为**部署与升级说明**。Docker Compose 相关命令均在安装包解压后的根目录执行。支持 **linux/amd64**、**linux/arm64**。
+Performance and security monitoring for **JFrog Artifactory** (and optional Xray). Collection, storage, and dashboards run in a single service—no separate Prometheus or Grafana.
 
-安装包示例：
-
-```text
-jf-monitor-<VERSION>-release.tar.gz
-```
-
-包内含 Server 镜像、Agent 二进制、Helm Chart、脚本与默认配置。Kubernetes 部署见下文第 2 节；完整 Chart 参数在安装包内 `helm/jf-monitor/`。
-
----
-
-## 架构
-
-```text
-┌─────────────────────────────┐     metrics / REST
-│  JF Monitor Server          │ ◄──────────────── Artifactory
-│  Docker 或 Kubernetes       │
-│  :18080  Web UI             │
-└─────────────────────────────┘
-         ▲
-         │ 可选 Agent :9105
-┌────────┴────────┐
-│  jf-agent       │  TCP / 请求日志 / 主机资源
-└─────────────────┘
-```
-
-## 前置条件
-
-| 组件 | 要求 |
+| | |
 | --- | --- |
-| Server（Docker） | Docker 20.10+、Docker Compose v2+ |
-| Server（Kubernetes） | Kubernetes 1.23+、Helm 3.8+、可用镜像与 RWO 存储 |
-| Agent | Linux amd64 或 arm64；可读 Artifactory 日志目录 |
-| 网络 | Server 可访问 Artifactory；若启用 Agent，Server 可访问节点 `:9105` |
+| **Delivery** | Release archive `jf-monitor-<VERSION>-release.tar.gz` (Server image, Agent, Helm Chart, scripts) |
+| **Architectures** | linux/amd64 · linux/arm64 |
+| **Deploy** | Docker Compose or Kubernetes (Helm) |
+| **Optional** | Node Agent on each Artifactory host (host / request / TCP metrics, etc.) |
+| **Internal docs** | Repo [`internal/`](internal/README.md) (dev guide, metrics notes, backlog; **not** shipped in the install package) |
+| **Product intro** | Source repo [`docs/index.html`](docs/index.html) (**not** shipped; open in a browser; HTML is pre-built—after editing Markdown run `python3 docs/build-pages.py`) |
 
 ---
 
-## 1. 部署 Server（Docker Compose）
+## Contents
 
-### 1.1 解压
+- [Architecture](#architecture)
+- [Capabilities](#capabilities)
+- [Prerequisites](#prerequisites)
+- [Quick start (Docker Compose)](#quick-start-docker-compose)
+- [Kubernetes (Helm)](#kubernetes-helm)
+- [Login and accounts](#login-and-accounts)
+- [Configure Artifactory](#configure-artifactory)
+- [Node Agent (optional)](#node-agent-optional)
+- [Upgrade](#upgrade)
+- [Common settings](#common-settings)
+- [Directory layout](#directory-layout)
+
+---
+
+## Architecture
+
+### Topology
+
+```mermaid
+%%{init: {"theme": "dark", "flowchart": {"curve": "basis", "padding": 14}}}%%
+flowchart LR
+  subgraph Users["Ops / Eng"]
+    Browser["Browser"]
+  end
+
+  subgraph Server["JF Monitor Server"]
+    UI["Web UI :18080"]
+    API["FastAPI /api"]
+    TSDB[("SQLite<br/>metrics · auth")]
+    UI --- API
+    API --- TSDB
+  end
+
+  subgraph Cluster["Artifactory cluster"]
+    AF1["Node A"]
+    AF2["Node B"]
+    AG1["jf-agent :9105"]
+    AG2["jf-agent :9105"]
+    AF1 -.-> AG1
+    AF2 -.-> AG2
+  end
+
+  Browser -->|"HTTPS / HTTP"| UI
+  API -->|"metrics · REST · Xray"| AF1
+  API -->|"metrics · REST · Xray"| AF2
+  API -.->|"optional scrape /metrics"| AG1
+  API -.->|"optional scrape /metrics"| AG2
+```
+
+### Data flow
+
+```mermaid
+%%{init: {"theme": "dark", "flowchart": {"curve": "basis", "padding": 14}}}%%
+flowchart TB
+  subgraph Sources["Sources"]
+    AF["Artifactory<br/>Ping · /metrics · REST"]
+    XR["Xray<br/>Violations · vulns"]
+    AG["Node Agent :9105<br/>CPU · disk · requests · TCP"]
+    PROM["Any Prometheus<br/>/metrics"]
+  end
+
+  subgraph Core["JF Monitor (single process)"]
+    SCH["Scheduler<br/>interval scrapes"]
+    COL["Collectors"]
+    DB[("TSDB / SQLite")]
+    WEB["React Dashboard<br/>YAML panels"]
+    SCH --> COL --> DB --> WEB
+  end
+
+  AF --> COL
+  XR --> COL
+  AG --> COL
+  PROM --> COL
+```
+
+### Components
+
+| Component | Role | Where |
+| --- | --- | --- |
+| **Server** | Scrape scheduling, SQLite storage, REST API, Web UI | Docker / Kubernetes |
+| **Node Agent** (optional) | Host resources, request logs, TCP and other node metrics; **pull-based**, no push | Each Artifactory host |
+| **Config** | Clusters, nodes, scrape intervals, panel YAML | `config/` (PVC / host mount) |
+| **Data** | Time-series samples, login accounts, recovery codes | `data/` (PVC / host mount) |
+
+Containers run as non-root **UID/GID `10001`**. The Server must reach Artifactory (and `:9105` when Agents are enabled).
+
+---
+
+## Capabilities
+
+- **Performance**: QPS, traffic, thread / DB / connection pools, disk and Filestore, storage overview and growth reports
+- **Health**: Node ping, version, availability timeline; filter by cluster / node
+- **Security (Xray, optional)**: Violation overview, Watch / project distribution, severity and type, EOL / malware, Issue lookup, scheduled report export
+- **Platform**: Dedicated pages for Access / Projects / Federation (RTFS); metric query
+- **Extensible**: YAML dashboards; extra Prometheus `/metrics` targets
+- **Ops**: Multi-user login, online/offline upgrades, Helm install; optional Support Bundle offline analysis (`features.support_bundle`, off by default)
+
+---
+
+## Prerequisites
+
+| Scenario | Requirements |
+| --- | --- |
+| Docker Compose | Docker 20.10+, Compose v2+ |
+| Kubernetes | K8s 1.23+, Helm 3.8+, reachable image and RWO storage |
+| Agent | Linux amd64/arm64; readable Artifactory log directories |
+| Network | Server → Artifactory; if Agent enabled, Server → node `:9105` |
+
+Release example: `jf-monitor-<VERSION>-release.tar.gz`. Version is in the package `VERSION` file: `cat VERSION`.
+
+---
+
+## Quick start (Docker Compose)
+
+Typical first deploy on an internal network. Run these from the **unpacked release root**.
 
 ```bash
+# 1. Unpack
 tar xzf jf-monitor-<VERSION>-release.tar.gz
 mv jf-monitor-<VERSION>-release jf-monitor
 cd jf-monitor
-```
 
-版本号以包内 `VERSION` 文件为准：`cat VERSION`。
-
-### 1.2 目录权限
-
-容器进程以 **UID/GID `10001`** 运行。启动前在安装目录执行：
-
-```bash
+# 2. Directory ownership (container UID 10001)
 sudo chown -R 10001:10001 ./
-```
 
-仅调整挂载目录时：
-
-```bash
-sudo chown -R 10001:10001 config data
-```
-
-### 1.3 启动
-
-离线（使用包内 `images/` 镜像）：
-
-```bash
+# 3. Start (offline: use images/ in the package)
 ./start.sh
+
+# 4. Access
+# Browser → http://<server-ip>:18080
 ```
 
-在线（从 Registry 拉取）：
-
-```bash
-export JF_MONITOR_IMAGE=<registry>/jf-monitor:<VERSION>
-docker compose pull
-./start.sh
-```
-
-### 1.4 访问与启停
-
-- Web UI：`http://<server-ip>:18080`
-- 停止：`./stop.sh`
-- 版本：`./version.sh`
+| Action | Command / URL |
+| --- | --- |
+| Web UI | `http://<server-ip>:18080` |
+| Default account | `admin` / `password` (**change password on first login**) |
+| Stop | `./stop.sh` |
+| Version | `./version.sh` |
 
 ---
 
-## 2. 部署 Server（Kubernetes / Helm）
+## Kubernetes (Helm)
 
-解压安装包后使用包内 `helm/jf-monitor/` 与 `images/`。Chart **不含** Agent（Agent 仍装在 Artifactory 主机）。单副本（SQLite）；默认 Service 为 **ClusterIP**，不自带 Ingress。容器以 **UID/GID `10001`** 运行。
+Use `helm/jf-monitor/` from the package. The Chart does **not** include the Agent (still install on Artifactory hosts). Single replica (SQLite); Service defaults to **ClusterIP**. Full options: `helm/jf-monitor/values.yaml` and [helm/jf-monitor/README.md](helm/jf-monitor/README.md) ([中文（简体）](helm/jf-monitor/README.zh.md)).
 
-参数全集见安装包内 `helm/jf-monitor/values.yaml`（本节下列出常用项即可完成部署）。
-
-### 2.1 从私有 Registry 安装
+### Install from a private registry
 
 ```bash
 kubectl create namespace jf-monitor
 
-# 按实际 Registry 创建拉取密钥（示例）
 kubectl -n jf-monitor create secret docker-registry jf-monitor-regcred \
   --docker-server=<registry-host> \
   --docker-username='<user>' \
@@ -115,72 +180,47 @@ helm upgrade --install jf-monitor ./helm/jf-monitor \
   --set imagePullSecrets[0].name=jf-monitor-regcred
 ```
 
-`--docker-server` 只填主机名，不要带仓库路径；Secret 与 Release 须在同一命名空间。
+> `--docker-server` is the hostname only (no repository path). Secret and Release must be in the same namespace.
 
-### 2.2 离线安装
+### Offline install
 
-须将镜像导入 **Kubernetes 节点**（本机 `docker load` 不等于节点已有镜像）：
+Import the image onto **Kubernetes nodes** (local `docker load` ≠ image present on nodes):
 
 ```bash
-gunzip -c images/jf-monitor-<VERSION>-linux-amd64.tar.gz | docker load   # 或 arm64
-
-# 按环境导入节点，例如：
-# kind load docker-image jf-monitor:<VERSION>
-# k3d image import jf-monitor:<VERSION>
+gunzip -c images/jf-monitor-<VERSION>-linux-amd64.tar.gz | docker load   # or arm64
+# Then load onto nodes, e.g. kind load / k3d image import …
 
 helm upgrade --install jf-monitor ./helm/jf-monitor \
-  --namespace jf-monitor --create-namespace \
+  -n jf-monitor --create-namespace \
   --set image.repository=jf-monitor \
   --set image.tag=<VERSION> \
   --set image.pullPolicy=Never
 ```
 
-| `pullPolicy` | 说明 |
+### Access the UI
+
+| Method | Usage |
 | --- | --- |
-| `Never` | 仅用节点本地镜像 |
-| `IfNotPresent` | 节点没有时才拉取 |
-| `Always` | 每次拉取 |
+| ClusterIP (default) | `kubectl -n jf-monitor port-forward svc/jf-monitor 18080:18080` → `http://127.0.0.1:18080` |
+| NodePort | `--set service.type=NodePort --set service.nodePort=31808` |
+| LoadBalancer / Ingress | `--set service.type=LoadBalancer` / `--set ingress.enabled=true` |
 
-### 2.3 访问 UI
+### Persistence and common values
 
-| 方式 | 用法 |
-| --- | --- |
-| ClusterIP（默认） | `kubectl -n jf-monitor port-forward svc/jf-monitor 18080:18080` → `http://127.0.0.1:18080` |
-| NodePort | `--set service.type=NodePort --set service.nodePort=31808` → `http://<节点IP>:31808` |
-| LoadBalancer | `--set service.type=LoadBalancer` |
-| Ingress | 集群已有 Ingress Controller 时 `--set ingress.enabled=true` |
-
-### 2.4 持久化
-
-| PVC | 容器路径 | 默认容量 |
+| PVC | Path | Default size |
 | --- | --- | --- |
 | config | `/app/config` | `1Gi` |
 | data | `/app/data` | `50Gi` |
 
-| `persistence.*.storageClass` | 含义 |
+| Key | Notes |
 | --- | --- |
-| `""`（默认） | 使用集群默认 StorageClass |
-| 具体名称 | 指定 SC |
-| `"-"` | 关闭动态供给，配合静态 PV |
-| 配合 `existingClaim` | 使用已有 PVC |
-
-演示可 `--set persistence.config.enabled=false --set persistence.data.enabled=false`（`emptyDir`，重启丢数据）。首次启动会向空 PVC 写入默认配置；之后 upgrade **不覆盖** PVC 内容。PVC 需对 UID `10001` 可写。
-
-### 2.5 常用参数与 values 示例
-
-| 键 | 默认 | 说明 |
-| --- | --- | --- |
-| `image.repository` / `tag` | Chart 内默认 / `appVersion` | 镜像 |
-| `image.pullPolicy` | `IfNotPresent` | 离线常用 `Never` |
-| `imagePullSecrets` | `[]` | 私有仓库拉取 |
-| `service.type` / `nodePort` | `ClusterIP` / `31808` | 暴露方式 |
-| `ingress.enabled` | `false` | 需已有 Ingress Controller |
-| `persistence.data.size` | `50Gi` | 数据盘 |
-| `podSecurityContext` | UID/GID/`fsGroup` `10001` | 非 root |
-| `demoMode` | `false` | 演示数据 |
+| `image.repository` / `tag` | Image |
+| `image.pullPolicy` | Often `Never` for offline |
+| `persistence.data.size` | Data volume |
+| `demoMode` | Demo data |
 
 ```yaml
-# my-values.yaml 示例
+# my-values.yaml
 image:
   repository: <registry>/jf-monitor
   tag: "<VERSION>"
@@ -196,40 +236,70 @@ helm upgrade --install jf-monitor ./helm/jf-monitor \
   -n jf-monitor --create-namespace -f my-values.yaml
 ```
 
-### 2.6 升级与卸载
-
-K8s 环境用 `helm upgrade` 换镜像，**不要**使用宿主机 `update-server.sh`。
+Upgrade with `helm upgrade` and a new image tag (**do not** run `update-server.sh` on nodes). Uninstall:
 
 ```bash
-helm upgrade --install jf-monitor ./helm/jf-monitor -n jf-monitor \
-  --set image.repository=<registry>/jf-monitor \
-  --set image.tag=<VERSION> \
-  --set imagePullSecrets[0].name=jf-monitor-regcred
-
 helm uninstall jf-monitor -n jf-monitor
-# PVC 默认保留；确认无用后再删：
+# PVCs are kept by default; delete when unused:
 kubectl -n jf-monitor delete pvc -l app.kubernetes.io/instance=jf-monitor
+```
+
+First start seeds empty PVCs with defaults; later upgrades **do not** overwrite PVC contents. PVCs must be writable by UID `10001`.
+
+---
+
+## Login and accounts
+
+The Web UI and `/api/*` (except health, login, and recovery) require login. Sessions use an HttpOnly cookie; default idle timeout is **8 hours** (configurable in Settings).
+
+| Item | Notes |
+| --- | --- |
+| Default user | `admin` (built-in, cannot be deleted) |
+| Default password | `password` → must change on first login |
+| Password rules | ≥8 chars, upper + lower + digit + special; not equal to username or default password |
+| Recovery code | Written at start to `data/admin-recovery.txt` (prefer `chmod 600`; do not commit) |
+| Multi-user | Settings → Security → Users; roles: admin / user; max 50 |
+
+Five consecutive failures lock for about 60 seconds. If you forget the password:
+
+1. Login page → “Use recovery code” to reset built-in admin (then change password again)
+2. Docker Compose: `./reset-admin-password.sh`
+3. Kubernetes:
+
+```bash
+kubectl -n jf-monitor exec -it deploy/jf-monitor -- \
+  python -m app.tools.reset_admin_password --data-dir /app/data
 ```
 
 ---
 
-## 3. 配置 Artifactory 连接
+## Configure Artifactory
 
-1. 打开 Web UI → **设置 → Artifactory 集群**
-2. 添加集群与节点：填写 URL、Token；若已部署 Agent，填写 `http://<node-ip>:9105`
-3. 顶栏选择集群与节点范围后保存；下一轮采集生效，无需重启服务
+1. Open Web UI → **Settings → Artifactory clusters**
+2. Add clusters and nodes: URL, token; if Agent is installed, set `http://<node-ip>:9105`
+3. Choose cluster / node scope in the top bar and save; the next scrape picks it up—no restart
 
-也可编辑宿主机 `config/config.yaml`（挂载持久化）。
+You can also edit host-mounted `config/config.yaml`.
+
+### UI language
+
+In **Settings → Appearance**, choose **中文** or **English**. The choice is stored as `ui.language` (`zh` | `en`, default `zh`) in `config.yaml`, applied to the Web UI, dashboards, API catalog labels, progress text, and HTML/PDF reports.
+
+```yaml
+ui:
+  theme: light
+  language: zh   # or en
+```
 
 ---
 
-## 4. 部署 Node Agent（可选）
+## Node Agent (optional)
 
-在每个需采集主机侧指标的 Artifactory 节点上部署。使用安装包中的 `agent/` 目录。
+Install on Artifactory nodes that need host-side metrics, using `agent/` from the package.
 
-### 4.1 Artifactory 前置
+### Artifactory prerequisites
 
-**开启 metrics**（编辑 `$ARTIFACTORY_HOME/var/etc/system.yaml`，保存后重启 Artifactory）：
+Enable metrics in `$ARTIFACTORY_HOME/var/etc/system.yaml`, then **restart Artifactory**:
 
 ```yaml
 artifactory:
@@ -249,146 +319,121 @@ observability:
         enabled: true
 ```
 
-**S3 / 连接池日志（可选）**：在 `$ARTIFACTORY_HOME/var/etc/artifactory/logback.xml` 的 `</configuration>` 前增加：
+(Optional) S3 / connection-pool logs: add a `connectionpool` appender before `</configuration>` in `logback.xml` (see the full example in the release package or ops docs); no restart required for that change.
 
-```xml
-<appender name="connectionpool" class="ch.qos.logback.core.rolling.RollingFileAppender">
-  <File>${log.dir}/artifactory-connectionpool.log</File>
-  <rollingPolicy class="org.jfrog.common.logging.logback.rolling.FixedWindowWithDateRollingPolicy">
-    <FileNamePattern>${log.dir.archived}/artifactory-connectionpool.%i.log.gz</FileNamePattern>
-    <maxIndex>10</maxIndex>
-  </rollingPolicy>
-  <triggeringPolicy class="ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy">
-    <MaxFileSize>25MB</MaxFileSize>
-  </triggeringPolicy>
-  <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
-    <layout class="org.jfrog.common.logging.logback.layout.BackTracePatternLayout">
-      <pattern>%date{yyyy-MM-ddTHH:mm:ss.SSS, UTC}Z [jfrt ] [%-5p] [%-16X{uber-trace-id}] [%-30.30(%c{3}:%L)] [%-20.20thread] - %m%n</pattern>
-    </layout>
-  </encoder>
-</appender>
-<logger name="org.apache.http.impl.conn.PoolingHttpClientConnectionManager" additivity="false">
-  <level value="Debug"/>
-  <appender-ref ref="connectionpool"/>
-</logger>
-```
-
-此项无需重启 Artifactory。
-
-### 4.2 配置与启动
+### Install and start
 
 ```bash
 cd agent
 cp agent.yaml.example agent.yaml
-# 按本机路径修改 agent.yaml 中的日志文件路径
+# Adjust log file paths for this host
 ./start.sh
-```
 
-二进制：
-
-| 文件 | 架构 |
-| --- | --- |
-| `bin/jf-agent-linux-amd64` | x86_64 |
-| `bin/jf-agent-linux-arm64` | aarch64 |
-
-```bash
 ./stop.sh
 curl -s http://127.0.0.1:9105/health
 ```
 
-在 Server 对应节点配置：`agent_url: http://<node-ip>:9105`。
+| Binary | Arch |
+| --- | --- |
+| `bin/jf-agent-linux-amd64` | x86_64 |
+| `bin/jf-agent-linux-arm64` | aarch64 |
+
+On the Server, configure the matching node with `agent_url: http://<node-ip>:9105`.
 
 ---
 
-## 5. 升级
+## Upgrade
 
-升级保留 `config/`、`data/` 与各节点 `agent.yaml`；更新 Server 镜像与 Agent 二进制。
+Keep `config/`, `data/`, and each node’s `agent.yaml`; update only the Server image and Agent binaries.
 
-### 5.1 Docker Compose — 在线更新
+### Docker Compose
 
-适用于宿主机安装包（Kubernetes 请用 `helm upgrade`）。
+**Online update**
 
-1. 打开 Web UI 侧栏 **在线更新**，填写厂商提供的 **更新通道 Token** 并保存  
-2. **检查更新** → **下载更新包**  
-3. 在宿主机安装目录执行：
+1. Web UI sidebar **Online update** → set channel URL / token → check and download  
+2. On the host install directory:
 
 ```bash
 cd /opt/jf-monitor
 ./update-server.sh --from-online
 ```
 
-也可通过环境变量注入 Token（优先于页面配置）：`JF_MONITOR_UPDATE_TOKEN`。
+Env vars take precedence: `JF_MONITOR_UPDATE_URL`, `JF_MONITOR_UPDATE_TOKEN`.
 
-### 5.2 Docker Compose — 离线包升级
+**Offline package / registry**
 
 ```bash
+# Offline package
 tar xzf jf-monitor-<VERSION>-release.tar.gz -C /tmp
 cd /opt/jf-monitor
 ./update-server.sh --from /tmp/jf-monitor-<VERSION>-release
-```
 
-从 Registry 升级：
-
-```bash
+# Registry
 export JF_MONITOR_IMAGE=<registry>/jf-monitor:<VERSION>
 ./update-server.sh
 ```
 
-升级后如遇权限问题，再次执行：`sudo chown -R 10001:10001 ./`
+If ownership breaks after upgrade: `sudo chown -R 10001:10001 ./`
 
-### 5.3 升级 Agent
+**Agent**
 
 ```bash
 cd /opt/jf-monitor/agent
 ./update.sh --from /tmp/jf-monitor-<VERSION>-release/agent
 ```
 
-Server 与 Agent 可分别升级；大版本建议同步。回退时解压旧包，同样使用 `update-server.sh --from <目录>`。
+Server and Agent can be upgraded independently; keep them in sync for major versions.
+
+### Kubernetes
+
+Use `helm upgrade` (see above). Do not use host `update-server.sh`.
 
 ---
 
-## 6. 常用配置
+## Common settings
 
-| 项 | 方式 | 默认 |
+| Item | How | Default |
 | --- | --- | --- |
-| Web 端口 | `.env` 中 `JF_MONITOR_PORT`，或修改 `docker-compose.yml` | 18080 |
-| 集群 / 节点 | 设置页或 `config/config.yaml` | 启动后配置 |
-| 采集间隔 | 设置页或 `config/config.yaml` | 15s |
-| 演示数据 | 设置页或 `collectors.demo.enabled` | 关闭 |
-| 镜像地址 | `JF_MONITOR_IMAGE` 或 `.env` | 使用包内离线镜像 |
+| Web port | `.env` → `JF_MONITOR_PORT` or edit `docker-compose.yml` | `18080` |
+| Idle timeout | Settings → Security | 8 hours |
+| Clusters / nodes | Settings or `config/config.yaml` | Configure after start |
+| Scrape interval | Settings or `config/config.yaml` | 15s |
+| Demo data | Settings or `collectors.demo.enabled` | Off |
+| Image | `JF_MONITOR_IMAGE` or `.env` | Offline images in package |
 
-`.env` 可选，参见 `.env.example`。
-
-Prometheus 类 `/metrics` 端点可在 **设置 → Prometheus Targets** 或 `config/config.yaml` 中配置。
+`.env` is optional; see `.env.example`. Extra Prometheus targets: **Settings → Prometheus Targets**.
 
 ---
 
-## 7. 安装目录结构
+## Directory layout
 
 ```text
 ./
   VERSION
-  start.sh / stop.sh / update-server.sh / version.sh
+  start.sh  stop.sh  update-server.sh  version.sh  reset-admin-password.sh
   docker-compose.yml
   .env.example
   helm/jf-monitor/
-  config/                  # 配置与 Dashboard（持久化）
-  data/                    # 时序数据（持久化）
-  images/                  # 离线镜像 *-linux-amd64 / *-linux-arm64
+  config/                 # Config and dashboards (persistent)
+  data/                   # Time series and accounts (persistent)
+  images/                 # Offline images *-linux-amd64 / *-linux-arm64
   agent/
-    start.sh / stop.sh / update.sh
+    start.sh  stop.sh  update.sh
     agent.yaml.example
     bin/jf-agent-linux-*
   README.md
+  README.zh.md
 ```
 
-| 内容 | 路径 |
+| Content | Path |
 | --- | --- |
-| 配置 | `./config/` |
-| 监控数据 | `./data/metrics.db` |
-| 离线镜像 | `./images/jf-monitor-<VERSION>-linux-*.tar.gz` |
+| Config | `./config/` |
+| Metrics DB | `./data/metrics.db` |
+| Auth DB | `./data/auth.db` |
+| Admin recovery code | `./data/admin-recovery.txt` |
+| Offline images | `./images/jf-monitor-<VERSION>-linux-*.tar.gz` |
 
-备份时保留 `config/` 与 `data/` 即可。
+Backing up `config/` and `data/` is enough.
 
 ---
 

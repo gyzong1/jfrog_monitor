@@ -1,0 +1,76 @@
+id: requests
+title: Request Analysis
+icon: activity
+order: 4
+description: Node requests, traffic, and cache hit ratio (Agent)
+
+panels:
+  - id: cache_hit_ratio
+    title: Cache Hit Ratio (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: artifactory_cache_hit_ratio_pct
+        label: Hit Ratio %
+    unit: percent
+    span: 12
+    optional: true
+    help: Sliding-window hit ratio from the Agent reading access.log. A *-cache download is a hit; a remote non-cache download is a miss.
+
+  - id: cache_hit_miss_window
+    title: Hits and Misses in Window (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: artifactory_cache_hit_count_window
+        label: Hits
+      - name: artifactory_cache_miss_count_window
+        label: Misses
+    unit: count
+    span: 12
+    optional: true
+    help: Hit and miss counts in the recent window_seconds (default 60s).
+
+  - id: qps
+    title: Live QPS (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: artifactory_http_requests_rate
+        label: QPS
+    unit: count
+    span: 12
+    help: HTTP request rate estimated over a sliding window. Use it to see traffic peaks and unexpected spikes.
+
+  - id: status_codes
+    title: HTTP Status Codes (by Node)
+    type: pie
+    scope: node
+    metric: artifactory_status_codes_total
+    group_by: code
+    unit: count
+    span: 6
+    optional: true
+    help: Cumulative share of each HTTP status code.
+
+  - id: upload
+    title: Upload Traffic (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: artifactory_upload_bytes_rate
+        label: Upload Rate
+    unit: bytes/s
+    span: 6
+    help: Artifact upload byte rate. During peaks, compare it with disk and network bandwidth to see whether either is the bottleneck.
+
+  - id: download
+    title: Download Traffic (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: artifactory_download_bytes_rate
+        label: Download Rate
+    unit: bytes/s
+    span: 6
+    help: Artifact download byte rate. Concurrent CI pulls often spike here; useful for capacity planning.

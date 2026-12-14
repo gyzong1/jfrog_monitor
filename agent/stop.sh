@@ -9,12 +9,12 @@ if [[ -f "$PIDFILE" ]]; then
     kill "$pid" 2>/dev/null || true
     sleep 0.5
     kill -9 "$pid" 2>/dev/null || true
-    echo "已停止 Agent (pid $pid)"
+    echo "Stopped Agent (pid $pid)"
   else
-    echo "Agent 未在运行"
+    echo "Agent is not running"
   fi
   rm -f "$PIDFILE"
 else
-  # 尝试按进程名停止
-  pkill -f "jf-agent-linux" 2>/dev/null && echo "已停止 Agent" || echo "无运行中的 Agent"
+  # Fall back to stopping by process name
+  pkill -f "jf-agent-linux" 2>/dev/null && echo "Stopped Agent" || echo "No Agent is running"
 fi

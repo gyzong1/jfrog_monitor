@@ -5,7 +5,7 @@ cd "$ROOT"
 
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
   docker compose down --remove-orphans 2>/dev/null || true
-  echo "Server 已停止"
+  echo "Server stopped"
 else
-  echo "Docker 未运行，跳过"
+  echo "Docker is not running; skipping"
 fi

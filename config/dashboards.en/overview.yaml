@@ -1,0 +1,238 @@
+id: overview
+title: Overview
+icon: layout-dashboard
+order: 1
+description: Cluster inventory plus per-node health and performance (filterable by node)
+
+panels:
+  - id: health
+    title: Node Health / Version
+    type: node_status
+    metric: artifactory_up
+    version_metric: artifactory_version_info
+    scope: node
+    unit: bool
+    span: 4
+    help: Probes each node via /api/system/ping and shows that node's Artifactory version and revision.
+
+  - id: license_days
+    title: License Days Remaining
+    type: gauge
+    metric: artifactory_license_days_left
+    scope: cluster
+    unit: count
+    span: 2
+    threshold: license_days_left
+    help: Days remaining until the cluster License expires.
+
+  - id: host_kpi
+    title: Node Resource Snapshot
+    type: kpi_row
+    scope: node
+    span: 6
+    help: Instant CPU, memory, local disk, and JVM Heap usage for each node. Disk and Heap come from the Agent and the Metrics API.
+    items:
+      - metric: node_cpu_usage_pct
+        label: CPU
+        unit: percent
+      - metric: node_memory_usage_pct
+        label: Memory
+        unit: percent
+      - metric: node_disk_usage_pct
+        label: Disk
+        unit: percent
+        threshold: disk_usage_pct
+      - metric: jfrt_runtime_heap_usage_pct
+        label: Heap
+        unit: percent
+        threshold: heap_usage_pct
+
+  - id: health_trend
+    title: Node Online Trend
+    type: health_timeline
+    scope: node
+    metrics:
+      - name: artifactory_up
+        label: Up
+    unit: bool
+    span: 12
+    help: Historical online status of each node (artifactory_up).
+
+  - id: inventory
+    title: Cluster Inventory
+    type: stat_row
+    scope: cluster
+    span: 6
+    help: Cluster Artifact, repository, and Project counts, plus total Binary storage size.
+    stats:
+      - metric: artifactory_artifacts_total
+        label: Artifacts
+        unit: count
+      - metric: artifactory_repositories_total
+        label: Repositories
+        unit: count
+      - metric: artifactory_projects_total
+        label: Projects
+        unit: count
+      - metric: artifactory_binaries_size_bytes
+        label: Binary Size
+        unit: bytes
+
+  - id: access_stats
+    title: Access Stats (Cluster)
+    type: stat_row
+    scope: cluster
+    span: 6
+    help: Counts of users, groups, permission targets, and Access Tokens.
+    stats:
+      - metric: artifactory_users_total
+        label: Users
+        unit: count
+      - metric: artifactory_groups_total
+        label: Groups
+        unit: count
+      - metric: artifactory_permissions_total
+        label: Permissions
+        unit: count
+      - metric: artifactory_tokens_total
+        label: Tokens
+        unit: count
+
+  - id: cpu_usage
+    title: CPU Usage (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_cpu_usage_pct
+        label: CPU %
+    unit: percent
+    span: 6
+    help: Host CPU usage (%). Requires the node Agent.
+
+  - id: memory_usage
+    title: Memory Usage (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_memory_usage_pct
+        label: Memory %
+    unit: percent
+    span: 6
+    help: Host memory usage (%). Requires the node Agent.
+
+  - id: disk_trend
+    title: Local Disk Usage (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_disk_usage_pct
+        label: Disk %
+    unit: percent
+    span: 6
+    threshold: disk_usage_pct
+    help: Node local disk usage (Agent disk_paths, default /; multiple mount points can be configured). Separate from Artifactory filestore capacity.
+
+  - id: network_bandwidth
+    title: Network Bandwidth (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_network_receive_bytes_rate
+        label: Receive
+      - name: node_network_transmit_bytes_rate
+        label: Transmit
+    unit: bytes/s
+    span: 6
+    help: NIC receive and transmit rate (B/s). Use it to spot upload and download peaks and network bottlenecks.
+
+  - id: heap
+    title: Heap Usage (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrt_runtime_heap_usage_pct
+        label: Heap %
+    unit: percent
+    span: 6
+    threshold: heap_usage_pct
+    help: JVM Heap usage (used / max). Sustained high usage often triggers frequent GC and increases response latency.
+
+  - id: ping
+    title: Ping Latency (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: artifactory_ping_latency_ms
+        label: Latency
+    unit: ms
+    span: 6
+    help: Round-trip time of /api/system/ping, in milliseconds.
+
+  - id: artifacts_trend
+    title: Artifact Count Trend (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_artifacts_total
+        label: Artifacts
+    unit: count
+    span: 6
+    help: Cluster Artifact count over time. Rapid growth can add storage and index pressure.
+
+  - id: repo_size_trend
+    title: Binary / Artifact Size (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_binaries_size_bytes
+        label: Binary Size
+      - name: artifactory_artifacts_size_bytes
+        label: Artifacts Size
+    unit: bytes
+    span: 6
+    help: Binary and Artifacts size trends. Binary reflects deduplicated storage usage.
+
+  - id: repo_top10
+    title: Repository Artifacts Size Top 10 (Cluster)
+    type: table
+    metric: artifactory_repo_size_top
+    scope: cluster
+    group_by: repo
+    value_label: Size
+    unit: bytes
+    span: 6
+    help: Top 10 repositories by size.
+
+  - id: repo_top_bar
+    title: Repository Size Top 10
+    type: bar
+    metric: artifactory_repo_size_top
+    scope: cluster
+    group_by: repo
+    unit: bytes
+    span: 6
+    help: Bar comparison of the top 10 repository sizes, from the same source as the table.
+
+  - id: requests_qps
+    title: Request QPS (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: artifactory_http_requests_rate
+        label: QPS
+    unit: req/s
+    span: 6
+    help: Requests per second estimated from request.log. Requires a node Agent with request collection enabled.
+
+  - id: traffic
+    title: Upload and Download Traffic (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: artifactory_upload_bytes_rate
+        label: Upload
+      - name: artifactory_download_bytes_rate
+        label: Download
+    unit: bytes/s
+    span: 6
+    help: Upload and download byte rates from request.log, reflecting artifact throughput.

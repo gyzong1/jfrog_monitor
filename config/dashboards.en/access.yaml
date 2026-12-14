@@ -1,0 +1,151 @@
+id: access
+title: Access
+icon: users
+order: 7
+description: Access user, group, permission, and Token growth, plus Access service health
+
+panels:
+  - id: access_inventory
+    title: Access Inventory (Cluster)
+    type: stat_row
+    scope: cluster
+    span: 12
+    help: Current snapshot of Users, Groups, Permissions, Tokens, and Projects from the Access and Security REST APIs.
+    stats:
+      - metric: artifactory_users_total
+        label: Users
+        unit: count
+      - metric: artifactory_groups_total
+        label: Groups
+        unit: count
+      - metric: artifactory_permissions_total
+        label: Permissions
+        unit: count
+      - metric: artifactory_tokens_total
+        label: Tokens
+        unit: count
+      - metric: artifactory_projects_total
+        label: Projects
+        unit: count
+
+  - id: access_counts_trend
+    title: Access Entity Count Trend (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_users_total
+        label: Users
+      - name: artifactory_groups_total
+        label: Groups
+      - name: artifactory_permissions_total
+        label: Permissions
+      - name: artifactory_tokens_total
+        label: Tokens
+    unit: count
+    span: 12
+    help: Users, Groups, Permissions, and Tokens compared over time.
+
+  - id: users_trend
+    title: User Count Trend
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_users_total
+        label: Users
+    unit: count
+    span: 6
+    help: History of the Access user total. A sudden rise may indicate a bulk import, LDAP sync, or automated account creation.
+
+  - id: groups_trend
+    title: Group Count Trend
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_groups_total
+        label: Groups
+    unit: count
+    span: 6
+    help: History of the Access group count.
+
+  - id: permissions_trend
+    title: Permission Count Trend
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_permissions_total
+        label: Permissions
+    unit: count
+    span: 6
+    help: History of Permission Target count.
+
+  - id: tokens_trend
+    title: Token Count Trend
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_tokens_total
+        label: Tokens
+    unit: count
+    span: 6
+    help: History of Access Token count.
+
+  - id: projects_trend
+    title: Project Count Trend
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_projects_total
+        label: Projects
+    unit: count
+    span: 6
+    help: Project count is managed by Access. For per-project quotas and usage, see the Projects dashboard.
+
+  - id: access_auth_count
+    title: Access Authentications (Cumulative)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfac_authentication_count
+        label: Auth Count
+    unit: count
+    span: 6
+    optional: true
+    help: Cumulative Access service authentications (jfac_authentication_count from /access/api/v1/metrics). A steeper slope means more frequent authentication. Requires Access Open Metrics.
+
+  - id: access_heap
+    title: Access Heap Usage
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfac_runtime_heap_usage_pct
+        label: Heap %
+    unit: percent
+    span: 6
+    optional: true
+    help: Access JVM Heap usage (freememory / maxmemory).
+
+  - id: access_db
+    title: Access DB Connection Usage
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfac_db_connections_usage_pct
+        label: DB Pool %
+    unit: percent
+    span: 6
+    optional: true
+    help: Access database connection-pool utilization (active / max_pool). Near the limit, login and authorization can queue.
+
+  - id: access_grpc
+    title: Access gRPC Tasks
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfac_grpc_thread_running_tasks_total
+        label: Running
+      - name: jfac_grpc_thread_pending_tasks_total
+        label: Pending
+    unit: count
+    span: 6
+    optional: true
+    help: Access gRPC running and pending task counts.

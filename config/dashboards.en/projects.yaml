@@ -1,0 +1,75 @@
+id: projects
+title: Projects
+icon: folders
+order: 8
+description: Project storage quotas and usage
+
+panels:
+  - id: projects_used_total
+    title: Projects Used Total (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_projects_used_bytes_total
+        label: Used
+    unit: bytes
+    span: 6
+    help: Sum of repository usedSpace under each Project (a different measure from cluster Binary Size).
+
+  - id: projects_quota_total
+    title: Projects Quota Total (Limited)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_projects_quota_bytes_total
+        label: Quota
+    unit: bytes
+    span: 6
+    help: Sum of storage_quota_bytes for Projects that have a quota (unlimited Projects are excluded).
+
+  - id: project_used_top
+    title: Project Usage Top 10
+    type: share_table
+    scope: cluster
+    metric: artifactory_project_used_top
+    group_by: project
+    name_label: Project
+    value_label: Used
+    unit: bytes
+    span: 6
+    help: Top 10 Projects by used space (aggregated from storageinfo by projectKey).
+
+  - id: project_quota_pct_top
+    title: Project Quota Usage Top
+    type: table
+    scope: cluster
+    metric: artifactory_project_quota_used_pct
+    group_by: project
+    value_label: Usage
+    unit: percent
+    span: 6
+    threshold: project_quota_used_pct
+    help: used/quota % for each Project that has a quota. Only Projects with a quota are shown. Above 80% is a warning; above 90% is critical.
+
+  - id: project_repos
+    title: Project Repository Count
+    type: share_table
+    scope: cluster
+    metric: artifactory_project_repos_total
+    group_by: project
+    name_label: Project
+    value_label: Repos
+    unit: count
+    span: 6
+    help: Number of repositories under each Project (repositories in storageinfo that have a projectKey).
+
+  - id: project_used_trend
+    title: Project Usage Trend (Top by Instant)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_project_used_bytes
+        label: Used
+    unit: bytes
+    span: 6
+    help: Used-space history for the top 12 Projects by instant usage. The legend shows the Project name.

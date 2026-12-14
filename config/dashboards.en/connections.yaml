@@ -1,0 +1,59 @@
+id: connections
+title: Connections and Threads
+icon: network
+order: 3
+description: Per-node Tomcat, DB, TCP, and S3 (node scope)
+
+panels:
+  - id: tomcat_threads
+    title: Tomcat Threads (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: tomcat_threads_current_threads
+        label: Current
+      - name: tomcat_threads_config_max_threads
+        label: Max
+    unit: count
+    span: 6
+    help: Current and maximum threads on the Artifactory HTTP connector http-nio-8081. Current near Max means the thread pool may be saturated.
+
+  - id: db_connections
+    title: DB Connections (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrt_db_connections_active_total
+        label: Active
+      - name: jfrt_db_connections_max_active_total
+        label: Max
+    unit: count
+    span: 6
+    help: Database connection pool Active and Max.
+
+  - id: tcp_established
+    title: TCP ESTABLISHED :8081 (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: tcp_port_established
+        label: "8081"
+        labels: { port: "8081" }
+    unit: count
+    span: 6
+    optional: true
+    hint: Requires a node Agent
+    help: ESTABLISHED TCP connections on port 8081. A sudden spike can indicate client backlog or a connection leak.
+
+  - id: s3_pool
+    title: S3 Connection Pool (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: s3_connection_current
+        label: Current
+    unit: count
+    span: 6
+    optional: true
+    hint: Requires a node Agent
+    help: Current S3 / object-storage connection-pool usage (parsed from connectionpool logs). Near the limit, uploads and downloads can slow down.

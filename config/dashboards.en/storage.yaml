@@ -1,0 +1,100 @@
+id: storage
+title: Storage and GC
+icon: hard-drive
+order: 6
+description: Cluster storage capacity, repository usage, and Artifacts GC
+
+panels:
+  - id: binary_artifacts_size
+    title: Artifacts and Binaries Storage Size (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_binaries_size_bytes
+        label: Binary Size
+      - name: artifactory_artifacts_size_bytes
+        label: Artifacts Size
+    unit: bytes
+    span: 12
+    help: Binary is the deduplicated size; Artifacts is artifactsSize (not deduplicated).
+
+  - id: artifacts_count
+    title: Artifacts and Binaries Count (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_artifacts_total
+        label: Artifacts
+      - name: artifactory_binaries_total
+        label: Binaries
+    unit: count
+    span: 6
+    help: Artifact and Binary count trends. Fast growth increases database and index pressure.
+
+  - id: filestore_space
+    title: FileStore Space (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_filestore_total_bytes
+        label: Total
+      - name: artifactory_filestore_used_bytes
+        label: Used
+    unit: bytes
+    span: 6
+    help: FileStore total and used (storageinfo). Total is often unreliable on S3.
+
+  - id: filestore_pct
+    title: FileStore Usage (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: artifactory_filestore_used_pct
+        label: Used %
+    unit: percent
+    span: 6
+    help: FileStore used percent. Of limited value on S3.
+
+  - id: gc_next
+    title: Time Until Next GC (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: jfrt_artifacts_gc_next_run_seconds
+        label: Next GC (s)
+    unit: seconds
+    span: 6
+    help: Seconds remaining until the next Artifacts GC run. Use it to confirm the scheduled cleanup is firing as expected.
+
+  - id: gc_binaries
+    title: Binaries Processed by GC (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: jfrt_artifacts_gc_binaries_total
+        label: Binaries GC'd
+    unit: count
+    span: 6
+    help: Count of binaries processed by GC (cumulative or changing). Use it to see whether the cleanup task is active.
+
+  - id: gc_duration
+    title: GC Duration (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: jfrt_artifacts_gc_duration_seconds
+        label: Duration
+    unit: seconds
+    span: 6
+    help: Duration of the latest or current Artifacts GC. Longer runs can add system load.
+
+  - id: gc_cleaned
+    title: GC Cleanup Size (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: jfrt_artifacts_gc_size_cleaned_bytes
+        label: Cleaned
+    unit: bytes
+    span: 6
+    help: Bytes released by GC. Compare with a drop in Binary Size to confirm cleanup took effect.

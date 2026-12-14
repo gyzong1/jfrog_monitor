@@ -1,0 +1,133 @@
+id: federation
+title: Federation
+icon: git-branch
+order: 9
+description: Federated repository sync lag, member health, and Full Sync (jfrtfs_*)
+
+panels:
+  - id: fed_kpi
+    title: Federation Snapshot
+    type: kpi_row
+    scope: node
+    span: 12
+    help: Instant values for worker lag, ERROR members, disabled members, and HTTP connection-pool available percent. Lag alerts use a 5-minute reference threshold (300000 ms).
+    items:
+      - metric: jfrtfs_worker_lag
+        label: Worker Lag
+        unit: ms
+        threshold: federation_worker_lag_ms
+      - metric: jfrtfs_members_in_error
+        label: ERROR Members
+        unit: count
+        threshold: federation_error_members
+      - metric: jfrtfs_disabled_members
+        label: Disabled
+        unit: count
+        threshold: federation_disabled_members
+      - metric: jfrtfs_http_client_connections_available
+        label: HTTP Pool %
+        unit: percent
+        threshold: federation_http_pool_pct
+
+  - id: worker_lag
+    title: Worker Lag (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrtfs_worker_lag
+        label: Lag
+    unit: ms
+    span: 6
+    threshold: federation_worker_lag_ms
+    help: Maximum delay, in milliseconds, from the oldest unprocessed event until processing completes. Reference alert is jfrtfs_worker_lag > 300000 (5 minutes).
+
+  - id: http_pool
+    title: HTTP Client Pool Available / Leased (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrtfs_http_client_connections_available
+        label: Available %
+      - name: jfrtfs_http_client_connections_leased
+        label: Leased %
+    unit: percent
+    span: 6
+    threshold: federation_http_pool_pct
+    help: Available and leased percent of the RTFS HTTP client connection pool. Available below 20% can reduce sync throughput across members.
+
+  - id: http_pool_pending
+    title: HTTP Client Pending (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrtfs_http_client_connections_pending
+        label: Pending
+    unit: count
+    span: 6
+    help: Number of requests waiting for an HTTP connection.
+
+  - id: members_status
+    title: Members by Status
+    type: bar
+    scope: node
+    metric: jfrtfs_members_in_status
+    group_by: member_status
+    unit: count
+    span: 6
+    help: Member count by member_status, including ERROR_*.
+
+  - id: members_error
+    title: ERROR Member Count (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrtfs_members_in_error
+        label: ERROR
+    unit: count
+    span: 6
+    threshold: federation_error_members
+    help: Total members in ERROR status.
+
+  - id: disabled_members
+    title: Disabled Members (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrtfs_disabled_members
+        label: Disabled
+    unit: count
+    span: 6
+    threshold: federation_disabled_members
+    help: Disabled Federation member count (by tenant).
+
+  - id: full_sync_failure
+    title: Full Sync Failures (Cumulative)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrtfs_full_sync_failure
+        label: Failures
+    unit: count
+    span: 6
+    help: Cumulative Full Sync failures. A steady rise means failures are repeating.
+
+  - id: full_sync_failure_by_error
+    title: Full Sync Failures by Error
+    type: bar
+    scope: node
+    metric: jfrtfs_full_sync_failure
+    group_by: error
+    unit: count
+    span: 6
+    help: Full Sync failures split by the error label.
+
+  - id: worker_repo_lag
+    title: Top Repo Lag
+    type: table
+    scope: node
+    metric: jfrtfs_worker_repo_lag
+    group_by: source_and_remote_repo_keys
+    unit: ms
+    span: 12
+    optional: true
+    help: Repository pairs with the worst lag (source__remote). No data may mean RTFS is not enabled, or no repository is currently over the lag threshold.

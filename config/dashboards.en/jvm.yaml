@@ -1,0 +1,53 @@
+id: jvm
+title: JVM
+icon: cpu
+order: 5
+description: Per-node Heap; GC is a cluster task
+
+panels:
+  - id: heap_usage
+    title: Heap Usage (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrt_runtime_heap_usage_pct
+        label: Usage %
+    unit: percent
+    span: 6
+    threshold: heap_usage_pct
+    help: JVM Heap usage percent. Sustained high usage means you should review GC frequency and whether -Xmx is sized appropriately.
+
+  - id: heap_bytes
+    title: Heap Used (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: jfrt_runtime_heap_used_bytes
+        label: Used
+    unit: bytes
+    span: 6
+    help: Heap in use (maxmemory − freememory).
+
+  - id: gc_duration
+    title: Artifacts GC Duration (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: jfrt_artifacts_gc_duration_seconds
+        label: GC Duration
+    unit: seconds
+    span: 6
+    help: Duration of the Artifacts garbage-collection task, in seconds. Longer runs can affect storage cleanup cadence and IO.
+
+  - id: gc_cleaned
+    title: GC Cleanup Volume (Cluster)
+    type: timeseries
+    scope: cluster
+    metrics:
+      - name: jfrt_artifacts_gc_size_cleaned_bytes
+        label: Cleaned
+      - name: jfrt_artifacts_gc_current_size_bytes
+        label: Current Size
+    unit: bytes
+    span: 6
+    help: Bytes cleaned by GC and the related current size. Use it to see whether cleanup is effective and whether storage is coming back down.

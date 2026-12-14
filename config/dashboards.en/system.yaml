@@ -1,0 +1,169 @@
+id: system
+title: System
+icon: server
+order: 2
+description: Host resources — CPU, memory, disk, network, and disk IO (requires the node Agent)
+
+panels:
+  - id: host_kpi
+    title: Resource Snapshot
+    type: kpi_row
+    scope: node
+    span: 12
+    help: Current CPU, memory, disk usage, and 1-minute load for each node. Data comes from the node Agent (system collector).
+    items:
+      - metric: node_cpu_usage_pct
+        label: CPU
+        unit: percent
+        threshold: cpu_usage_pct
+      - metric: node_memory_usage_pct
+        label: Memory
+        unit: percent
+        threshold: memory_usage_pct
+      - metric: node_disk_usage_pct
+        label: Disk
+        unit: percent
+        threshold: disk_usage_pct
+      - metric: node_load1
+        label: Load1
+        unit: count
+
+  - id: cpu_usage
+    title: CPU Usage (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_cpu_usage_pct
+        label: CPU %
+    unit: percent
+    span: 6
+    threshold: cpu_usage_pct
+    help: Host CPU usage (%). The Agent computes it from /proc/stat deltas.
+
+  - id: cpu_iowait
+    title: CPU iowait (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_cpu_iowait_pct
+        label: iowait %
+    unit: percent
+    span: 6
+    help: Share of CPU time spent waiting on disk IO (iowait %).
+
+  - id: loadavg
+    title: Load Average (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_load1
+        label: Load 1m
+      - name: node_load5
+        label: Load 5m
+      - name: node_load15
+        label: Load 15m
+    unit: count
+    span: 6
+    help: 1-, 5-, and 15-minute load averages. Interpret against CPU core count; a sustained load above the core count means the run queue is backed up.
+
+  - id: memory_pct
+    title: Memory Usage (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_memory_usage_pct
+        label: Memory %
+    unit: percent
+    span: 6
+    threshold: memory_usage_pct
+    help: Host memory usage (used = total − available).
+
+  - id: memory_bytes
+    title: Memory Used (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_memory_used_bytes
+        label: Used
+      - name: node_memory_available_bytes
+        label: Available
+    unit: bytes
+    span: 6
+    help: Absolute used and available memory. Available includes reclaimable cache and buffers, so it reflects pressure better than Free.
+
+  - id: swap_usage
+    title: Swap Usage (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_memory_swap_usage_pct
+        label: Swap %
+    unit: percent
+    span: 6
+    help: Swap utilization.
+
+  - id: disk_pct
+    title: Disk Usage (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_disk_usage_pct
+        label: Disk %
+    unit: percent
+    span: 6
+    threshold: disk_usage_pct
+    help: Local disk usage (Agent disk_paths, default /; multiple mount points can be configured). Separate from the Artifactory filestore.
+
+  - id: disk_bytes
+    title: Disk Capacity (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_disk_used_bytes
+        label: Used
+      - name: node_disk_avail_bytes
+        label: Available
+      - name: node_disk_total_bytes
+        label: Total
+    unit: bytes
+    span: 6
+    help: Local disk used, available, and total. Use for capacity planning and disk alerts.
+
+  - id: network_bandwidth
+    title: Network Bandwidth (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_network_receive_bytes_rate
+        label: Receive
+      - name: node_network_transmit_bytes_rate
+        label: Transmit
+    unit: bytes/s
+    span: 6
+    help: NIC receive and transmit rate (B/s), summed across non-lo interfaces or the configured network_interfaces.
+
+  - id: disk_io_bytes
+    title: Disk IO Throughput (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_disk_read_bytes_rate
+        label: Read
+      - name: node_disk_write_bytes_rate
+        label: Write
+    unit: bytes/s
+    span: 6
+    help: Physical disk read and write throughput (B/s) from /proc/diskstats. Requires an upgraded node Agent. If there is no data, check the Agent version and that the host is Linux.
+
+  - id: disk_io_iops
+    title: Disk IOPS (by Node)
+    type: timeseries
+    scope: node
+    metrics:
+      - name: node_disk_reads_completed_rate
+        label: Read IOPS
+      - name: node_disk_writes_completed_rate
+        label: Write IOPS
+    unit: ops/s
+    span: 6
+    help: Completed physical-disk reads and writes per second. When high IOPS coincides with high iowait, check storage and GC or backup jobs first.
